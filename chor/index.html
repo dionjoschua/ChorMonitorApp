@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#14161a;--panel:#1e2127;--line:#2d3139;--ink:#f2f3f5;--mut:#9ba2ae;--mu:#4d8dff;--ge:#ff6a4d;--mo:#2cc4b0;--ga:#dfe4ea;--ok:#35c759;--al:#ff3b30}
+:root{color-scheme:dark;--bg:#14161a;--panel:#1e2127;--line:#2d3139;--ink:#f2f3f5;--mut:#9ba2ae;--mu:#4d8dff;--ge:#ff6a4d;--mo:#2cc4b0;--ga:#dfe4ea;--mk:#c79bff;--ok:#35c759;--al:#ff3b30}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -87,6 +87,12 @@ button.sent .badge{color:#111}
     <div class="row" style="--c:var(--ge)"><div class="lab"><b>Gesang</b><small>Stimmen vom Chor</small></div><button data-k="gd" id="k-gd"><svg viewBox="0 0 24 24"><path d="M12 20L3 8h18z"/></svg><span>leiser</span></button><button data-k="gu" id="k-gu"><svg viewBox="0 0 24 24"><path d="M12 4l9 12H3z"/></svg><span>lauter</span></button></div>
     <div class="row" style="--c:var(--mo)"><div class="lab"><b>Monitor</b><small>Was der Chor hört</small></div><button data-k="od" id="k-od"><svg viewBox="0 0 24 24"><path d="M12 20L3 8h18z"/></svg><span>leiser</span></button><button data-k="ou" id="k-ou"><svg viewBox="0 0 24 24"><path d="M12 4l9 12H3z"/></svg><span>lauter</span></button></div>
     <div class="row" style="--c:var(--ga)"><div class="lab"><b>Gesamt</b><small>Alles zusammen</small></div><button data-k="ad" id="k-ad"><svg viewBox="0 0 24 24"><path d="M12 20L3 8h18z"/></svg><span>leiser</span></button><button data-k="au" id="k-au"><svg viewBox="0 0 24 24"><path d="M12 4l9 12H3z"/></svg><span>lauter</span></button></div>
+  </div>
+  <h3 class="sub">Einzelne Mikrofone</h3>
+  <div class="rows">
+    <div class="row" style="--c:var(--mk)"><div class="lab"><b>Mikro 1</b><small>Mikrofon 1</small></div><button data-k="m1d" id="k-m1d"><svg viewBox="0 0 24 24"><path d="M12 20L3 8h18z"/></svg><span>leiser</span></button><button data-k="m1u" id="k-m1u"><svg viewBox="0 0 24 24"><path d="M12 4l9 12H3z"/></svg><span>lauter</span></button></div>
+    <div class="row" style="--c:var(--mk)"><div class="lab"><b>Mikro 2</b><small>Mikrofon 2</small></div><button data-k="m2d" id="k-m2d"><svg viewBox="0 0 24 24"><path d="M12 20L3 8h18z"/></svg><span>leiser</span></button><button data-k="m2u" id="k-m2u"><svg viewBox="0 0 24 24"><path d="M12 4l9 12H3z"/></svg><span>lauter</span></button></div>
+    <div class="row" style="--c:var(--mk)"><div class="lab"><b>Mikro 3</b><small>Mikrofon 3</small></div><button data-k="m3d" id="k-m3d"><svg viewBox="0 0 24 24"><path d="M12 20L3 8h18z"/></svg><span>leiser</span></button><button data-k="m3u" id="k-m3u"><svg viewBox="0 0 24 24"><path d="M12 4l9 12H3z"/></svg><span>lauter</span></button></div>
   </div>
   <h3 class="sub">Sonstiges</h3>
   <div class="x">
@@ -165,9 +171,12 @@ const K = {
   gu:["Gesang lauter","Gesang erhöhen","ge",1], gd:["Gesang leiser","Gesang reduzieren","ge",-1],
   ou:["Monitor lauter","Chor hört sich zu wenig","mo",1], od:["Monitor leiser","Chor-Box zu laut","mo",-1],
   au:["Gesamtlautstärke lauter","Alles erhöhen","ga",1], ad:["Gesamtlautstärke leiser","Alles reduzieren","ga",-1],
+  m1u:["Mikro 1 lauter","Mikrofon 1 erhöhen","mk",1], m1d:["Mikro 1 leiser","Mikrofon 1 reduzieren","mk",-1],
+  m2u:["Mikro 2 lauter","Mikrofon 2 erhöhen","mk",1], m2d:["Mikro 2 leiser","Mikrofon 2 reduzieren","mk",-1],
+  m3u:["Mikro 3 lauter","Mikrofon 3 erhöhen","mk",1], m3d:["Mikro 3 leiser","Mikrofon 3 reduzieren","mk",-1],
   ok:["Passt so","Klang ist gut","ok",0], mi:["Mikro geht nicht","Ein Mikro ist stumm","al",0], fb:["Pfeifen!","Rückkopplung, sofort","al",0]
 };
-const OPP = {mu:"md",md:"mu",gu:"gd",gd:"gu",ou:"od",od:"ou",au:"ad",ad:"au"};
+const OPP = {mu:"md",md:"mu",gu:"gd",gd:"gu",ou:"od",od:"ou",au:"ad",ad:"au",m1u:"m1d",m1d:"m1u",m2u:"m2d",m2d:"m2u",m3u:"m3d",m3d:"m3u"};
 const URG = new Set(["mi","fb"]);
 const OPEN = new Set(["neu","gesehen"]);
 const ST = {neu:"Gesendet",gesehen:"Technik hat es gesehen",ok:"Erledigt",nein:"Geht gerade nicht",weg:"Zurückgenommen"};
@@ -184,7 +193,7 @@ const TOPIC = "hg-chor-6967f0e2b6a24b50", SRV = "https://ntfy.sh/" + TOPIC;
 let db = null, live = false, first = true, sound = false, ac = null, es = null, lastId = "", pollT = null;
 let items = new Map(), resetT = 0, msg = null;
 const seen = new Set(), marking = new Set(), got = new Set(), act = {};
-let role = "chor", msgTimer = null;
+let role = "chor", msgTimer = null, seq = 0;
 
 function toast(t){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 3200); }
 function fail(e){ toast(navigator.onLine === false ? "Kein Internet. Bitte WLAN oder mobile Daten prüfen." : "Konnte nicht senden. Bitte nochmal tippen."); }
@@ -208,16 +217,16 @@ function apply(m){
   if (o.a === "msg") { msg = {x:String(o.x || "").slice(0,80), t, end:(first ? t : now()) + 15000}; if (!first && role === "chor") { try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e) {} } return; }
   if (o.a === "st") {
     const c = items.get(o.id); if (!c || !["gesehen","ok","nein"].includes(o.s)) return;
-    if (o.s === "gesehen") { if (c.s === "neu") c.s = "gesehen"; } else { c.s = o.s; c.u = t; }
+    if (o.s === "gesehen") { if (c.s === "neu") c.s = "gesehen"; } else { c.s = o.s; c.u = t; c.q = ++seq; }
     return;
   }
   if (o.a === "send" && K[o.k]) {
     const list = vis();
     const opp = list.find(i => i.k === OPP[o.k] && OPEN.has(i.s));
-    if (opp) { opp.s = "weg"; opp.u = t; }
+    if (opp) { opp.s = "weg"; opp.u = t; opp.q = ++seq; }
     const same = list.find(i => i.k === o.k && OPEN.has(i.s));
-    if (same) { same.n = (Number(same.n) || 1) + 1; same.s = "neu"; same.u = t; }
-    else items.set(m.id, {id:m.id, k:o.k, n:1, s:"neu", t, u:t});
+    if (same) { same.n = (Number(same.n) || 1) + 1; same.s = "neu"; same.u = t; same.q = ++seq; }
+    else items.set(m.id, {id:m.id, k:o.k, n:1, s:"neu", t, u:t, q:++seq});
     if (items.size > 200) { const old = [...items.keys()].slice(0, items.size - 200); for (const id of old) items.delete(id); }
   }
 }
@@ -242,7 +251,7 @@ function renderPeers(){
 }
 
 function render(){
-  const list = vis().sort((a,b) => b.u - a.u);
+  const list = vis().sort((a,b) => (b.u - a.u) || ((b.q || 0) - (a.q || 0)));
   const c = list.length + (list.length === 1 ? " Rückmeldung" : " Rückmeldungen");
   $("#cnt1").textContent = c; $("#cnt2").textContent = c;
   // Chor
@@ -266,7 +275,7 @@ function render(){
   clearTimeout(msgTimer);
   if (m) { $("#msgx").textContent = String(m.x || ""); msgTimer = setTimeout(render, m.end - now() + 50); }
   // Technik
-  const open = list.filter(i => OPEN.has(i.s)).sort((a,b) => (URG.has(b.k) - URG.has(a.k)) || (b.u - a.u));
+  const open = list.filter(i => OPEN.has(i.s)).sort((a,b) => (URG.has(b.k) - URG.has(a.k)) || (b.u - a.u) || ((b.q || 0) - (a.q || 0)));
   $("#opn").textContent = open.length;
   $("#list").innerHTML = open.length ? open.map(i => {
     const d = K[i.k], n = Number(i.n) || 1, id = esc(i.id);
