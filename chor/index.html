@@ -197,7 +197,8 @@ let role = "chor", msgTimer = null, seq = 0;
 
 function toast(t){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 3200); }
 function fail(e){ toast(navigator.onLine === false ? "Kein Internet. Bitte WLAN oder mobile Daten prüfen." : "Konnte nicht senden. Bitte nochmal tippen."); }
-const vis = () => [...items.values()].filter(i => i && K[i.k]);
+const MAXAGE = 3 * 3600 * 1000; // Wünsche verschwinden 3 Stunden nach der letzten Änderung
+const vis = () => [...items.values()].filter(i => i && K[i.k] && now() - Number(i.u) < MAXAGE);
 
 async function pub(o){
   const r = await fetch(SRV, {method:"POST", body:JSON.stringify({...o, r:role})});
@@ -356,6 +357,7 @@ async function start(){ setConn("wait"); await poll(); connect(); }
 setRole(role);
 start();
 setInterval(() => { if (!live) poll(); renderPeers(); }, 10000);
+setInterval(render, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { poll(); if (!es || es.readyState === 2) connect(); } });
 window.addEventListener("online", () => { poll(); connect(); });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("../sw.js", {scope:"../"}).catch(() => {});
