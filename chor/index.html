@@ -158,10 +158,17 @@ body.flash{animation:fl 1.1s}
 .dlg h3{font-size:22px;margin-bottom:6px}
 .dlg div{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 .dlg .red{background:var(--al);border-color:var(--al);color:#fff}
+.note{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:flex;gap:10px;align-items:center;background:#173a24;border:1px solid var(--ok);color:#eafbee;padding:12px 18px;border-radius:14px;font-weight:600;font-size:17px;box-shadow:0 8px 24px #0009;width:max-content;max-width:calc(100% - 32px);animation:nin .25s ease-out}
+.note svg{width:24px;height:24px;fill:var(--ok);flex:none}
+.note.no{background:var(--panel);border-color:var(--line);color:var(--ink)}.note.no svg{display:none}
+@keyframes nin{from{opacity:0;transform:translate(-50%,-8px)}}
+button.fin{background:color-mix(in srgb,var(--ok) 30%,var(--panel))!important;border-color:var(--ok)!important}
+button.fin .badge{color:var(--ok)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#111;padding:10px 16px;border-radius:12px;font-weight:600;max-width:calc(100% - 32px);z-index:10}
 </style>
 <div class="ov" id="ask" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="askh"><h3 id="askh">Alles zurücksetzen?</h3><p class="muted" style="margin:0">Alle Rückmeldungen werden auf beiden Geräten gelöscht.</p><div><button class="ghost" id="no">Abbrechen</button><button class="ghost red" id="yes">Zurücksetzen</button></div></div></div>
 <div id="toast" hidden></div>
+<div class="note" id="note" hidden role="status" aria-live="polite"><svg viewBox="0 0 24 24"><path d="M9.5 16.2L4.8 11.5 3.4 12.9l6.1 6.1L21 7.5l-1.4-1.4z"/></svg><span id="notex"></span></div>
 
 <script>
 {
@@ -193,7 +200,8 @@ const TOPIC = "hg-chor-6967f0e2b6a24b50", SRV = "https://ntfy.sh/" + TOPIC;
 let db = null, live = false, first = true, sound = false, ac = null, es = null, lastId = "", pollT = null;
 let items = new Map(), resetT = 0, msg = null;
 const seen = new Set(), marking = new Set(), got = new Set(), act = {};
-let role = "chor", msgTimer = null, seq = 0;
+let role = "chor", msgTimer = null, seq = 0, note = null, noteTimer = null;
+const SHOW = 4500; // so lange bleibt „erledigt“ beim Chor sichtbar
 
 function toast(t){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 3200); }
 function fail(e){ toast(navigator.onLine === false ? "Kein Internet. Bitte WLAN oder mobile Daten prüfen." : "Konnte nicht senden. Bitte nochmal tippen."); }
@@ -218,7 +226,7 @@ function apply(m){
   if (o.a === "msg") { msg = {x:String(o.x || "").slice(0,80), t, end:(first ? t : now()) + 15000}; if (!first && role === "chor") { try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e) {} } return; }
   if (o.a === "st") {
     const c = items.get(o.id); if (!c || !["gesehen","ok","nein"].includes(o.s)) return;
-    if (o.s === "gesehen") { if (c.s === "neu") c.s = "gesehen"; } else { c.s = o.s; c.u = t; c.q = ++seq; }
+    if (o.s === "gesehen") { if (c.s === "neu") c.s = "gesehen"; } else { c.s = o.s; c.u = t; c.q = ++seq; if (!first && role === "chor") { c.fin = now(); note = {k:c.k, s:o.s, end:now() + SHOW}; try { navigator.vibrate && navigator.vibrate(60); } catch(e) {} } }
     return;
   }
   if (o.a === "send" && K[o.k]) {
@@ -260,8 +268,17 @@ function render(){
     const o = list.find(i => i.k === b.dataset.k && OPEN.has(i.s));
     let bd = b.querySelector(".badge");
     if (o) { if (!bd) { bd = document.createElement("span"); bd.className = "badge"; b.append(bd); } bd.textContent = (o.s === "gesehen" ? "gesehen" : "gesendet") + (Number(o.n) > 1 ? " ×" + Number(o.n) : ""); }
-    else if (bd) bd.remove();
+    else {
+      const f = list.find(i => i.k === b.dataset.k && i.fin && now() - i.fin < SHOW && (i.s === "ok" || i.s === "nein"));
+      if (f) { if (!bd) { bd = document.createElement("span"); bd.className = "badge"; b.append(bd); } bd.textContent = f.s === "ok" ? "erledigt ✓" : "geht nicht"; }
+      else if (bd) bd.remove();
+    }
+    b.classList.toggle("fin", !o && list.some(i => i.k === b.dataset.k && i.s === "ok" && i.fin && now() - i.fin < SHOW));
   }
+  const nt = note && now() < note.end ? note : null;
+  $("#note").hidden = !nt;
+  clearTimeout(noteTimer);
+  if (nt) { $("#note").className = "note" + (nt.s === "ok" ? "" : " no"); $("#notex").textContent = K[nt.k][0] + (nt.s === "ok" ? " – erledigt" : " – geht gerade nicht"); noteTimer = setTimeout(render, nt.end - now() + 50); }
   const l = list.find(i => i.s !== "weg");
   if (!l) $("#lastb").innerHTML = '<span class="muted">Noch keine Rückmeldung</span>';
   else {
