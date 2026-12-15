@@ -79,6 +79,16 @@ button.sent .badge{color:#111}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 28px;flex-wrap:wrap}
 .ghost{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600}
 </style>
+<style>
+.song{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 16px;margin:4px max(4vw,16px) 0;max-width:calc(1000px - 2*max(4vw,16px))}
+@media(min-width:1000px){.song{margin-left:auto;margin-right:auto}}
+.song svg{width:22px;height:22px;fill:var(--ge);flex:none}
+.song div{display:flex;flex-direction:column}
+.song small{color:var(--mut);font-size:12px}
+.song b{font-family:"Inter Tight",sans-serif;font-size:19px;line-height:1.2}
+.song .nx b{font-size:16px;color:var(--mut);font-weight:600}
+</style>
+<div class="song" id="song" hidden><svg viewBox="0 0 24 24"><path d="M12 3v10.6A4 4 0 1 0 14 17V7h4V3z"/></svg><div id="songNowW"><small>Jetzt</small><b id="songNow"></b></div><div class="nx" id="songNextW"><small>Als Nächstes</small><b id="songNext"></b></div></div>
 <main>
 <section id="chor" class="band">
   <div class="msg" id="msg" hidden><div><small>Technik sagt</small><b id="msgx"></b></div><button class="okb" id="msgok">OK</button></div>
@@ -201,7 +211,7 @@ const TOPIC = "hg-chor-6967f0e2b6a24b50", SRV = "https://ntfy.sh/" + TOPIC;
 let db = null, live = false, first = true, sound = false, ac = null, es = null, lastId = "", pollT = null;
 let items = new Map(), resetT = 0, msg = null;
 const seen = new Set(), marking = new Set(), got = new Set(), act = {};
-let role = "chor", msgTimer = null, seq = 0, note = null, noteTimer = null;
+let role = "chor", msgTimer = null, seq = 0, note = null, noteTimer = null, song = null;
 const SHOW = 4500; // so lange bleibt „erledigt“ beim Chor sichtbar
 
 function toast(t){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 3200); }
@@ -223,7 +233,8 @@ function apply(m){
   let o; try { o = JSON.parse(m.message); } catch(e) { return; }
   const t = Number(m.time) * 1000 || now();
   if (o.r === "chor" || o.r === "technik") act[o.r] = t;
-  if (o.a === "reset") { items = new Map(); msg = null; return; }
+  if (o.a === "reset") { items = new Map(); msg = null; song = null; return; }
+  if (o.a === "song") { song = {now:String(o.now || "").slice(0,80), next:String(o.next || "").slice(0,80), t}; return; }
   if (o.a === "msg") { msg = {x:String(o.x || "").slice(0,80), t, end:(first ? t : now()) + 15000}; if (!first && role === "chor") { try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e) {} } return; }
   if (o.a === "st") {
     const c = items.get(o.id); if (!c || !["gesehen","ok","nein"].includes(o.s)) return;
@@ -276,6 +287,9 @@ function render(){
     }
     b.classList.toggle("fin", !o && list.some(i => i.k === b.dataset.k && i.s === "ok" && i.fin && now() - i.fin < SHOW));
   }
+  const sg = song && (song.now || song.next) && now() - song.t < MAXAGE ? song : null;
+  $("#song").hidden = !sg;
+  if (sg) { $("#songNow").textContent = sg.now; $("#songNowW").hidden = !sg.now; $("#songNext").textContent = sg.next; $("#songNextW").hidden = !sg.next; }
   const nt = note && now() < note.end ? note : null;
   $("#note").hidden = !nt;
   clearTimeout(noteTimer);

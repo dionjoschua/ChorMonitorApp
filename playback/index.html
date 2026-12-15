@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChorMonitor Playback</title>
+<meta name="description" content="Playback-Bibliothek für die Technik: MP3s lokal speichern, Gottesdienst-Ablauf planen, abspielen, ausblenden und wiederholen.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="theme-color" content="#14161a">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14161a;--panel:#1e2127;--panel2:#262a31;--line:#2d3139;--ink:#f2f3f5;--mut:#9ba2ae;--acc:#4d8dff;--ok:#35c759;--al:#ff3b30;--warm:#ff6a4d}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%;background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+.muted{color:var(--mut);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:16px max(3vw,16px) 8px;max-width:1400px;margin:0 auto}
+.top h1{font-size:32px}
+.top .brand{flex:1 1 240px}
+.top p{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--mut);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:4px 11px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.pill.on i{background:var(--ok)}
+.who{background:var(--ink);color:#111;font-weight:700;border-radius:12px;padding:10px 18px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.btn.on{background:var(--ink);color:#111;border-color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+</style>
+<header class="top">
+  <div class="brand"><h1>Playback</h1><p><span class="pill" id="store"><i></i><span>Bibliothek wird geladen …</span></span><span class="pill" id="live"><i></i><span>Chor-Anzeige</span></span></p></div>
+  <span class="who">Technik</span>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;padding:8px max(3vw,16px) 32px;max-width:1400px;margin:0 auto;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{font-size:22px;margin-bottom:12px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card h2 small{font:500 14px Inter,sans-serif;color:var(--mut)}
+/* Player */
+.player{position:sticky;top:12px}
+.now{font-family:"Inter Tight",sans-serif;font-size:clamp(28px,3.4vw,40px);font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+.nowmeta{color:var(--mut);margin-top:4px;min-height:24px}
+.bar{position:relative;margin:18px 0 6px;height:44px;display:flex;align-items:center}
+.bar input{width:100%;accent-color:var(--acc);height:44px;margin:0}
+.mark{position:absolute;top:2px;width:2px;height:10px;background:var(--warm);pointer-events:none}
+.mark::after{content:attr(data-l);position:absolute;top:-2px;left:4px;font-size:11px;font-weight:700;color:var(--warm)}
+.loopzone{position:absolute;top:30px;height:4px;background:var(--warm);opacity:.7;pointer-events:none;border-radius:2px}
+.times{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--mut);font-size:14px}
+.tr{display:grid;grid-template-columns:1fr 1fr 1.6fr 1fr 1fr;gap:8px;margin-top:14px}
+.tr button{min-height:64px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-weight:600;font-size:13px;gap:2px}
+.tr svg{width:26px;height:26px;fill:currentColor}
+.tr #play{background:var(--acc);border-color:var(--acc);color:#fff}
+.tr #play svg{width:34px;height:34px}
+.tr #fade{background:color-mix(in srgb,var(--warm) 22%,var(--panel2));border-color:var(--warm)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.row label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.row select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px}
+.vol{flex:1 1 160px;display:flex;align-items:center;gap:8px}
+.vol input{flex:1;accent-color:var(--ink)}
+.keys{margin-top:12px;font-size:13px;color:var(--mut)}
+.keys kbd{font:600 12px Inter,sans-serif;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--ink)}
+</style>
+<main class="grid">
+<div style="display:grid;gap:16px" class="player">
+  <section class="card" aria-label="Player">
+    <div class="muted" id="pos">Kein Lied geladen</div>
+    <div class="now" id="title">Wähle ein Lied aus</div>
+    <div class="nowmeta" id="meta"></div>
+    <div class="bar"><input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="Position"><span id="mA" class="mark" data-l="A" hidden></span><span id="mB" class="mark" data-l="B" hidden></span><span id="zone" class="loopzone" hidden></span></div>
+    <div class="times"><span id="tcur">0:00</span><span id="tdur">0:00</span></div>
+    <div class="tr">
+      <button id="prev" title="Vorheriges Lied (P)"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>Zurück</button>
+      <button id="stop" title="Stopp (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stopp</button>
+      <button id="play" title="Play/Pause (Leertaste)"><svg viewBox="0 0 24 24" id="playic"><path d="M8 5v14l11-7z"/></svg><span id="playtx">Play</span></button>
+      <button id="fade" title="Ausblenden (F)"><svg viewBox="0 0 24 24"><path d="M3 18h2v-2H3zm4 0h2v-5H7zm4 0h2v-8h-2zm4 0h2V7h-2zm4 0h2V4h-2z" transform="matrix(-1 0 0 1 24 0)"/></svg>Ausblenden</button>
+      <button id="next" title="Nächstes Lied (N)"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>Weiter</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="setA" title="Startpunkt der Schleife (A)">A setzen</button>
+      <button class="btn" id="setB" title="Endpunkt der Schleife (B)">B setzen</button>
+      <button class="btn" id="loop" aria-pressed="false" title="Schleife A–B (L)">Schleife aus</button>
+      <button class="btn" id="rep" aria-pressed="false">Lied wiederholen</button>
+    </div>
+    <div class="row">
+      <label for="fadeS">Ausblenden in</label>
+      <select id="fadeS"><option value="2">2 Sek.</option><option value="4" selected>4 Sek.</option><option value="6">6 Sek.</option><option value="10">10 Sek.</option></select>
+      <div class="vol"><span class="muted">Lautstärke</span><input type="range" id="vol" min="0" max="100" value="100" aria-label="Lautstärke"><span class="muted" id="volv">100 %</span></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="auto" aria-pressed="false">Automatisch weiter: aus</button>
+      <button class="btn" id="chor" aria-pressed="true">Chor sieht Lied: an</button>
+    </div>
+    <p class="keys">Tasten: <kbd>Leertaste</kbd> Play/Pause · <kbd>F</kbd> Ausblenden · <kbd>N</kbd> Weiter · <kbd>P</kbd> Zurück · <kbd>A</kbd>/<kbd>B</kbd> Schleifenpunkte · <kbd>L</kbd> Schleife · <kbd>Esc</kbd> Stopp</p>
+  </section>
+
+<style>
+.sl{display:grid;gap:6px}
+.si{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 8px 8px 10px;border-radius:12px;background:var(--panel2);border:1px solid transparent}
+.si.cur{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--panel2))}
+.si .nr{font:700 18px "Inter Tight",sans-serif;color:var(--mut);text-align:center}
+.si.cur .nr{color:var(--acc)}
+.si .t{font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.si .t small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.ic{display:flex;gap:4px}
+.ic button{width:40px;height:40px;border-radius:10px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center}
+.ic svg{width:18px;height:18px;fill:currentColor}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mut)}
+</style>
+  <section class="card" aria-label="Gottesdienst-Ablauf">
+    <h2>Gottesdienst-Ablauf <small id="slinfo"></small></h2>
+    <div class="sl" id="sl"></div>
+    <div class="row"><button class="btn" id="slclear">Ablauf leeren</button><button class="btn" id="hide">Anzeige beim Chor ausblenden</button></div>
+  </section>
+</div>
+
+<style>
+.drop{border:2px dashed var(--line);border-radius:16px;padding:18px;text-align:center;color:var(--mut);margin-bottom:14px;transition:border-color .2s,background .2s}
+.drop.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.drop b{color:var(--ink)}
+.drop label{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer;margin-top:10px}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.search{width:100%;min-height:48px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);padding:0 14px;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.chips button{min-height:38px;padding:0 14px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);font-size:14px;font-weight:600}
+.chips button.on{background:var(--ink);color:#111;border-color:var(--ink)}
+.lib{display:grid;gap:6px}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 10px 10px 14px;border-radius:12px;background:var(--panel2);border:1px solid transparent}
+.li.cur{border-color:var(--acc)}
+.li b{display:block;font-weight:600;overflow-wrap:anywhere}
+.li small{color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:0 8px;margin-right:6px;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+.li .ic button.add{width:auto;padding:0 10px;font-size:13px;font-weight:700;gap:4px;display:flex;align-items:center}
+.edit{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:6px}
+.edit input,.edit select{min-height:44px;border-radius:10px;background:var(--panel);border:1px solid var(--line);padding:0 10px;font-size:16px}
+.edit .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.edit .del{margin-left:auto;color:var(--al);border-color:color-mix(in srgb,var(--al) 50%,var(--line))}
+@media(max-width:560px){.edit{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <section class="card" aria-label="Bibliothek">
+    <h2>Bibliothek <small id="libinfo"></small></h2>
+    <div class="drop" id="drop">
+      <b>MP3s hierher ziehen</b> oder auswählen. Sie werden nur auf diesem Laptop gespeichert und nirgends hochgeladen.<br>
+      <label for="files">Playbacks hinzufügen</label><input type="file" id="files" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" multiple>
+    </div>
+    <input type="search" class="search" id="q" placeholder="Lied suchen …" aria-label="Lied suchen">
+    <div class="chips" id="chips"></div>
+    <div class="lib" id="lib"></div>
+  </section>
+</main>
+
+<style>
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#111;padding:10px 16px;border-radius:12px;font-weight:600;max-width:calc(100% - 32px);z-index:10}
+</style>
+<div id="toast" hidden></div>
+
+<script>
+{
+const TOPIC = "hg-chor-6967f0e2b6a24b50", SRV = "https://ntfy.sh/" + TOPIC;
+const CATS = ["Lobpreis", "Chor", "Weihnachten", "Sonstiges"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} } };
+const ICON = {
+  play:'<path d="M8 5v14l11-7z"/>', pause:'<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>',
+  up:'<path d="M12 6l7 8H5z"/>', dn:'<path d="M12 18l-7-8h14z"/>', x:'<path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z" transform="translate(1.4 0)"/>',
+  edit:'<path d="M3 17.2V21h3.8l11-11-3.8-3.8zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8z"/>'
+};
+const svg = k => '<svg viewBox="0 0 24 24">' + ICON[k] + '</svg>';
+
+let idb = null, songs = [], setlist = ls.get("pb-setlist", []), q = "", cat = "Alle", editId = null;
+let curId = null, curIdx = -1, master = ls.get("pb-vol", 100) / 100, fadeSec = ls.get("pb-fade", 4);
+let loopA = null, loopB = null, loopOn = false, repeat = false, auto = ls.get("pb-auto", false), chorOn = ls.get("pb-chor", true);
+let fading = null, url = null, lastSent = "", sendT = null;
+const audio = new Audio(); audio.preload = "auto";
+
+function toast(t, ms){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, ms || 3000); }
+
+// ---------- Speicher (nur auf diesem Gerät) ----------
+function openDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("chormonitor-playback", 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("songs", {keyPath:"id"}); d.createObjectStore("blobs"); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function req(store, mode, fn){
+  return new Promise((res, rej) => {
+    const t = idb.transaction(store, mode), r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r && "result" in r ? r.result : undefined);
+    t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+}
+const allSongs = () => req("songs", "readonly", s => s.getAll());
+const putSong = o => req("songs", "readwrite", s => s.put(o));
+const getBlob = id => req("blobs", "readonly", s => s.get(id));
+async function delSong(id){ await req("songs", "readwrite", s => s.delete(id)); await req("blobs", "readwrite", s => s.delete(id)); }
+
+async function storeInfo(){
+  const el = $("#store");
+  try {
+    const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    el.className = "pill on";
+    el.lastElementChild.textContent = songs.length + (songs.length === 1 ? " Lied" : " Lieder") + (e ? " · " + Math.round((e.usage || 0) / 1048576) + " MB auf diesem Laptop" : "");
+  } catch(err) { el.lastElementChild.textContent = songs.length + " Lieder"; }
+}
+
+function duration(file){
+  return new Promise(res => {
+    const a = new Audio(), u = URL.createObjectURL(file);
+    const done = d => { URL.revokeObjectURL(u); res(isFinite(d) ? d : 0); };
+    a.preload = "metadata"; a.onloadedmetadata = () => done(a.duration); a.onerror = () => done(0);
+    setTimeout(() => done(0), 8000); a.src = u;
+  });
+}
+function guessCat(name){ return /weihnacht|christmas|stille nacht|o du fröhliche|krippe|advent|noel|bethlehem/i.test(name) ? "Weihnachten" : "Lobpreis"; }
+
+async function importFiles(list){
+  const files = [...list].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|wav|aac|ogg)$/i.test(f.name));
+  if (!files.length) { toast("Keine Audiodateien gefunden. Bitte MP3s auswählen."); return; }
+  try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch(e) {}
+  let n = 0;
+  for (const f of files) {
+    toast("Importiere " + (n + 1) + " von " + files.length + " …", 60000);
+    const name = f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+    if (songs.some(s => s.name.toLowerCase() === name.toLowerCase() && s.size === f.size)) continue;
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const song = {id, name, cat:guessCat(name), key:"", dur:await duration(f), size:f.size, added:Date.now()};
+    try {
+      await req("blobs", "readwrite", s => s.put(f, id));
+      await putSong(song); songs.push(song); n++;
+    } catch(e) {
+      toast(/quota/i.test(String(e && e.name)) ? "Speicher voll. Bitte ein paar alte Lieder löschen." : "Konnte „" + name + "“ nicht speichern.", 6000);
+      break;
+    }
+  }
+  songs.sort(byName); renderLib(); storeInfo();
+  toast(n ? n + (n === 1 ? " Lied" : " Lieder") + " hinzugefügt" : "Diese Lieder sind schon in der Bibliothek");
+}
+const byName = (a, b) => a.name.localeCompare(b.name, "de");
+const song = id => songs.find(s => s.id === id);
+
+// ---------- Bibliothek ----------
+function renderChips(){
+  $("#chips").innerHTML = ["Alle", ...CATS].map(c => '<button data-cat="' + c + '" class="' + (c === cat ? "on" : "") + '">' + c + '</button>').join("");
+}
+function renderLib(){
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = songs.filter(s => (cat === "Alle" || s.cat === cat) && words.every(w => (s.name + " " + s.key + " " + s.cat).toLowerCase().includes(w)));
+  $("#libinfo").textContent = songs.length ? (list.length === songs.length ? songs.length + (songs.length === 1 ? " Lied" : " Lieder") : list.length + " von " + songs.length) : "";
+  if (!songs.length) { $("#lib").innerHTML = '<div class="empty">Noch keine Playbacks. Zieh deine MP3s oben in das Feld.</div>'; return; }
+  if (!list.length) { $("#lib").innerHTML = '<div class="empty">Kein Lied gefunden.</div>'; return; }
+  $("#lib").innerHTML = list.map(s => {
+    const inSl = setlist.includes(s.id);
+    let h = '<div class="li' + (s.id === curId ? " cur" : "") + '"><div><b>' + esc(s.name) + '</b><small><span class="tag">' + esc(s.cat) + '</span>' + (s.key ? "Tonart " + esc(s.key) + " · " : "") + fmt(s.dur) + '</small></div>' +
+      '<div class="ic"><button data-load="' + esc(s.id) + '" title="Laden und abspielen" aria-label="Abspielen">' + svg("play") + '</button>' +
+      '<button class="add" data-add="' + esc(s.id) + '" title="Zum Ablauf hinzufügen">' + (inSl ? "Im Ablauf" : "+ Ablauf") + '</button>' +
+      '<button data-edit="' + esc(s.id) + '" title="Bearbeiten" aria-label="Bearbeiten">' + svg("edit") + '</button></div>';
+    if (editId === s.id) h += '<div class="edit"><input id="eN" value="' + esc(s.name) + '" aria-label="Titel"><select id="eC" aria-label="Kategorie">' + CATS.map(c => '<option' + (c === s.cat ? " selected" : "") + '>' + c + '</option>').join("") + '</select><input id="eK" value="' + esc(s.key) + '" placeholder="Tonart, z. B. G-Dur" aria-label="Tonart"><div class="acts"><button class="btn pri" data-save="' + esc(s.id) + '">Speichern</button><button class="btn" data-cancel>Abbrechen</button><button class="btn del" data-del="' + esc(s.id) + '">Löschen</button></div></div>';
+    return h + '</div>';
+  }).join("");
+}
+
+// ---------- Ablauf ----------
+function saveSl(){ setlist = setlist.filter(id => song(id)); ls.set("pb-setlist", setlist); }
+function renderSl(){
+  const tot = setlist.reduce((a, id) => a + ((song(id) || {}).dur || 0), 0);
+  $("#slinfo").textContent = setlist.length ? setlist.length + " Lieder · " + fmt(tot) : "";
+  $("#sl").innerHTML = setlist.length ? setlist.map((id, i) => {
+    const s = song(id); if (!s) return "";
+    return '<div class="si' + (i === curIdx ? " cur" : "") + '"><span class="nr">' + (i + 1) + '</span><span class="t" data-pick="' + i + '">' + esc(s.name) + '<small>' + esc(s.cat) + (s.key ? " · " + esc(s.key) : "") + " · " + fmt(s.dur) + '</small></span>' +
+      '<span class="ic"><button data-up="' + i + '" aria-label="Nach oben">' + svg("up") + '</button><button data-dn="' + i + '" aria-label="Nach unten">' + svg("dn") + '</button><button data-rm="' + i + '" aria-label="Entfernen">' + svg("x") + '</button></span></div>';
+  }).join("") : '<div class="empty">Leg hier die Lieder für den Gottesdienst in die richtige Reihenfolge. In der Bibliothek auf „+ Ablauf“ tippen.</div>';
+}
+
+// ---------- Player ----------
+async function load(id, play){
+  const s = song(id); if (!s) return;
+  stopFade(); audio.pause();
+  const blob = await getBlob(id).catch(() => null);
+  if (!blob) { toast("Datei nicht gefunden. Bitte das Lied neu hinzufügen."); return; }
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(blob); audio.src = url; audio.volume = master;
+  curId = id; loopA = loopB = null; loopOn = false;
+  const i = setlist.indexOf(id); if (i >= 0) curIdx = i; else if (setlist[curIdx] !== id) curIdx = -1;
+  renderPlayer(); renderLib(); renderSl(); sendSong();
+  if (play) audio.play().catch(() => toast("Bitte einmal auf Play tippen."));
+}
+function step(d, play){
+  if (!setlist.length) { toast("Der Ablauf ist leer."); return; }
+  const i = curIdx < 0 ? (d > 0 ? 0 : setlist.length - 1) : curIdx + d;
+  if (i < 0 || i >= setlist.length) { toast(d > 0 ? "Das war das letzte Lied im Ablauf." : "Das ist das erste Lied."); return; }
+  curIdx = i; load(setlist[i], play);
+}
+function toggle(){ if (!curId) { if (setlist.length) step(1, true); else toast("Wähle zuerst ein Lied aus."); return; } if (audio.paused) { stopFade(); audio.volume = master; audio.play().catch(() => {}); } else audio.pause(); }
+function stop(){ stopFade(); audio.pause(); try { audio.currentTime = loopOn && loopA != null ? loopA : 0; } catch(e) {} audio.volume = master; renderPlayer(); }
+function stopFade(){ if (fading) { clearInterval(fading); fading = null; } }
+function fade(){
+  if (audio.paused || fading) return;
+  const v0 = audio.volume, t0 = performance.now(), d = fadeSec * 1000;
+  $("#fade").classList.add("on");
+  fading = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / d);
+    audio.volume = Math.max(0, v0 * (1 - k) * (1 - k * 0.15));
+    if (k >= 1) { stopFade(); audio.pause(); try { audio.currentTime = 0; } catch(e) {} audio.volume = master; $("#fade").classList.remove("on"); finished(); }
+  }, 40);
+}
+function finished(){
+  renderPlayer();
+  if (curIdx >= 0 && curIdx < setlist.length - 1) { curIdx++; load(setlist[curIdx], false); }
+}
+audio.addEventListener("ended", () => {
+  if (repeat) { audio.currentTime = loopOn && loopA != null ? loopA : 0; audio.play().catch(() => {}); return; }
+  if (auto && curIdx >= 0 && curIdx < setlist.length - 1) { curIdx++; load(setlist[curIdx], true); return; }
+  finished();
+});
+["play","pause","loadedmetadata"].forEach(ev => audio.addEventListener(ev, renderPlayer));
+audio.addEventListener("timeupdate", tick);
+setInterval(() => { if (!audio.paused) { if (loopOn && loopA != null && loopB != null && loopB > loopA && audio.currentTime >= loopB) audio.currentTime = loopA; tick(); } }, 30);
+
+let seeking = false;
+function tick(){
+  const d = audio.duration || (song(curId) || {}).dur || 0;
+  if (!seeking) { $("#seek").max = d || 100; $("#seek").value = audio.currentTime || 0; }
+  $("#tcur").textContent = fmt(audio.currentTime); $("#tdur").textContent = fmt(d);
+}
+function renderPlayer(){
+  const s = song(curId);
+  $("#title").textContent = s ? s.name : "Wähle ein Lied aus";
+  $("#meta").textContent = s ? [s.cat, s.key ? "Tonart " + s.key : "", fmt(s.dur)].filter(Boolean).join(" · ") : "";
+  const nx = curIdx >= 0 ? song(setlist[curIdx + 1]) : null;
+  $("#pos").textContent = !s ? "Kein Lied geladen" : curIdx >= 0 ? "Lied " + (curIdx + 1) + " von " + setlist.length + (nx ? " · Als Nächstes: " + nx.name : " · Letztes Lied") : "Aus der Bibliothek";
+  const playing = !audio.paused;
+  $("#playic").innerHTML = playing ? ICON.pause : ICON.play; $("#playtx").textContent = playing ? "Pause" : "Play";
+  const d = audio.duration || (s || {}).dur || 0;
+  const pct = t => d ? (t / d * 100) + "%" : "0";
+  $("#mA").hidden = loopA == null; if (loopA != null) $("#mA").style.left = pct(loopA);
+  $("#mB").hidden = loopB == null; if (loopB != null) $("#mB").style.left = pct(loopB);
+  const z = loopOn && loopA != null && loopB != null && loopB > loopA;
+  $("#zone").hidden = !z; if (z) { $("#zone").style.left = pct(loopA); $("#zone").style.width = d ? ((loopB - loopA) / d * 100) + "%" : "0"; }
+  $("#loop").textContent = loopOn ? "Schleife an" : "Schleife aus"; $("#loop").classList.toggle("on", loopOn); $("#loop").setAttribute("aria-pressed", loopOn);
+  $("#rep").classList.toggle("on", repeat); $("#rep").setAttribute("aria-pressed", repeat);
+  $("#auto").textContent = "Automatisch weiter: " + (auto ? "an" : "aus"); $("#auto").classList.toggle("on", auto); $("#auto").setAttribute("aria-pressed", auto);
+  $("#chor").textContent = "Chor sieht Lied: " + (chorOn ? "an" : "aus"); $("#chor").classList.toggle("on", chorOn); $("#chor").setAttribute("aria-pressed", chorOn);
+  tick();
+}
+function setA(){ if (!curId) return; loopA = audio.currentTime; if (loopB != null && loopB <= loopA) loopB = null; toast("Schleifen-Start A bei " + fmt(loopA)); renderPlayer(); }
+function setB(){ if (!curId) return; if (loopA == null) loopA = 0; if (audio.currentTime <= loopA) { toast("B muss hinter A liegen."); return; } loopB = audio.currentTime; loopOn = true; toast("Schleife " + fmt(loopA) + " bis " + fmt(loopB) + " ist an"); renderPlayer(); }
+function toggleLoop(){ if (loopA == null || loopB == null) { toast("Erst A und B setzen."); return; } loopOn = !loopOn; renderPlayer(); }
+
+// ---------- Anzeige beim Chor ----------
+function sendSong(force){
+  clearTimeout(sendT);
+  sendT = setTimeout(async () => {
+    const s = song(curId), nx = curIdx >= 0 ? song(setlist[curIdx + 1]) : null;
+    const o = chorOn ? {a:"song", now:s ? s.name : "", next:nx ? nx.name : "", r:"technik"} : {a:"song", now:"", next:"", r:"technik"};
+    const key = o.now + "|" + o.next;
+    if (key === lastSent && !force) return;
+    try {
+      const r = await fetch(SRV, {method:"POST", body:JSON.stringify(o)});
+      if (!r.ok) throw new Error(r.status);
+      lastSent = key; $("#live").className = "pill" + (chorOn ? " on" : "");
+      $("#live").lastElementChild.textContent = chorOn ? (o.now ? "Chor sieht: " + o.now : "Chor-Anzeige bereit") : "Chor-Anzeige aus";
+    } catch(e) { $("#live").className = "pill"; $("#live").lastElementChild.textContent = "Chor-Anzeige: keine Verbindung"; }
+  }, 600);
+}
+
+// ---------- Bedienung ----------
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,[data-pick]"); if (!t) return;
+  const d = t.dataset;
+  if (t.id === "play") return toggle();
+  if (t.id === "stop") return stop();
+  if (t.id === "fade") return fade();
+  if (t.id === "next") return step(1, !audio.paused);
+  if (t.id === "prev") return step(-1, !audio.paused);
+  if (t.id === "setA") return setA();
+  if (t.id === "setB") return setB();
+  if (t.id === "loop") return toggleLoop();
+  if (t.id === "rep") { repeat = !repeat; return renderPlayer(); }
+  if (t.id === "auto") { auto = !auto; ls.set("pb-auto", auto); return renderPlayer(); }
+  if (t.id === "chor") { chorOn = !chorOn; ls.set("pb-chor", chorOn); renderPlayer(); return sendSong(true); }
+  if (t.id === "hide") { chorOn = false; ls.set("pb-chor", false); renderPlayer(); return sendSong(true); }
+  if (t.id === "slclear") { setlist = []; curIdx = -1; saveSl(); renderSl(); renderLib(); renderPlayer(); return sendSong(); }
+  if (d.cat) { cat = d.cat; renderChips(); return renderLib(); }
+  if (d.load) return load(d.load, true);
+  if (d.add) { if (!setlist.includes(d.add)) { setlist.push(d.add); saveSl(); toast("Zum Ablauf hinzugefügt"); } else toast("Ist schon im Ablauf"); renderSl(); renderLib(); renderPlayer(); return sendSong(); }
+  if (d.edit) { editId = editId === d.edit ? null : d.edit; renderLib(); const el = $("#eN"); if (el) el.focus(); return; }
+  if (d.cancel !== undefined) { editId = null; return renderLib(); }
+  if (d.save) {
+    const s = song(d.save); if (!s) return;
+    s.name = $("#eN").value.trim() || s.name; s.cat = $("#eC").value; s.key = $("#eK").value.trim();
+    await putSong(s).catch(() => toast("Konnte nicht speichern."));
+    editId = null; songs.sort(byName); renderLib(); renderSl(); renderPlayer(); return sendSong();
+  }
+  if (d.del) {
+    if (t.dataset.sure !== "1") { t.dataset.sure = "1"; t.textContent = "Wirklich löschen?"; return; }
+    if (curId === d.del) { audio.pause(); curId = null; }
+    await delSong(d.del).catch(() => {});
+    songs = songs.filter(s => s.id !== d.del); editId = null; saveSl();
+    curIdx = curId ? setlist.indexOf(curId) : -1;
+    renderLib(); renderSl(); renderPlayer(); storeInfo(); return toast("Gelöscht");
+  }
+  if (d.pick !== undefined) { curIdx = Number(d.pick); return load(setlist[curIdx], false); }
+  const mv = (i, j) => { if (j < 0 || j >= setlist.length) return; [setlist[i], setlist[j]] = [setlist[j], setlist[i]]; if (curIdx === i) curIdx = j; else if (curIdx === j) curIdx = i; saveSl(); renderSl(); renderPlayer(); sendSong(); };
+  if (d.up !== undefined) return mv(Number(d.up), Number(d.up) - 1);
+  if (d.dn !== undefined) return mv(Number(d.dn), Number(d.dn) + 1);
+  if (d.rm !== undefined) { const i = Number(d.rm); setlist.splice(i, 1); if (curIdx === i) curIdx = -1; else if (curIdx > i) curIdx--; saveSl(); renderSl(); renderLib(); renderPlayer(); return sendSong(); }
+});
+$("#seek").addEventListener("input", e => { seeking = true; $("#tcur").textContent = fmt(e.target.value); });
+$("#seek").addEventListener("change", e => { seeking = false; try { audio.currentTime = Number(e.target.value); } catch(err) {} });
+$("#vol").value = Math.round(master * 100); $("#volv").textContent = Math.round(master * 100) + " %";
+$("#vol").addEventListener("input", e => { master = Number(e.target.value) / 100; if (!fading) audio.volume = master; $("#volv").textContent = e.target.value + " %"; ls.set("pb-vol", Number(e.target.value)); });
+$("#fadeS").value = String(fadeSec);
+$("#fadeS").addEventListener("change", e => { fadeSec = Number(e.target.value); ls.set("pb-fade", fadeSec); });
+$("#q").addEventListener("input", e => { q = e.target.value; renderLib(); });
+$("#files").addEventListener("change", e => { importFiles(e.target.files); e.target.value = ""; });
+const drop = $("#drop");
+["dragenter","dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === "drop" || e.target === document.documentElement) drop.classList.remove("over"); }));
+document.addEventListener("drop", e => { if (e.dataTransfer && e.dataTransfer.files.length) importFiles(e.dataTransfer.files); });
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.key === " ") { e.preventDefault(); toggle(); }
+  else if (k === "f") fade(); else if (k === "n") step(1, !audio.paused); else if (k === "p") step(-1, !audio.paused);
+  else if (k === "a") setA(); else if (k === "b") setB(); else if (k === "l") toggleLoop(); else if (e.key === "Escape") stop();
+});
+
+(async () => {
+  renderChips(); renderSl(); renderPlayer();
+  try { idb = await openDB(); songs = (await allSongs()).sort(byName); }
+  catch(e) { $("#store").lastElementChild.textContent = "Speicher nicht verfügbar"; toast("Dieser Browser erlaubt keinen Speicher. Bitte Chrome oder Edge ohne privates Fenster nutzen.", 8000); }
+  saveSl(); renderLib(); renderSl(); storeInfo();
+  $("#live").className = "pill" + (chorOn ? " on" : ""); $("#live").lastElementChild.textContent = chorOn ? "Chor-Anzeige bereit" : "Chor-Anzeige aus";
+})();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("../sw.js", {scope:"../"}).catch(() => {});
+}
+</script>
+</body>
+</html>
