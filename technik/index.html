@@ -181,6 +181,7 @@ button.fin .badge{color:var(--ok)}
 <div id="toast" hidden></div>
 <div class="note" id="note" hidden role="status" aria-live="polite"><svg viewBox="0 0 24 24"><path d="M9.5 16.2L4.8 11.5 3.4 12.9l6.1 6.1L21 7.5l-1.4-1.4z"/></svg><span id="notex"></span></div>
 
+<script src="../mqtt.min.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -207,49 +208,82 @@ const now = () => Date.now();
 const rel = t => { const s = Math.max(0, Math.round((now()-t)/1000)); if (s < 10) return "gerade eben"; if (s < 60) return "vor " + s + " s"; if (s < 3600) return "vor " + Math.floor(s/60) + " min"; return new Date(t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) + " Uhr"; };
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e) {} } };
 
-const TOPIC = "hg-chor-6967f0e2b6a24b50", SRV = "https://ntfy.sh/" + TOPIC;
-let db = null, live = false, first = true, sound = false, ac = null, es = null, lastId = "", pollT = null;
+const BASE = "hgcm-6967f0e2b6a24b50", BROKER = "wss://public.cloud.shiftr.io";
+let client = null, live = false, first = true, sound = false, ac = null;
 let items = new Map(), resetT = 0, msg = null;
-const seen = new Set(), marking = new Set(), got = new Set(), act = {};
+const seen = new Set(), marking = new Set(), act = {};
 let role = "technik", msgTimer = null, seq = 0, note = null, noteTimer = null, song = null;
 const SHOW = 4500; // so lange bleibt „erledigt“ beim Chor sichtbar
 
 function toast(t){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 3200); }
 function fail(e){ toast(navigator.onLine === false ? "Kein Internet. Bitte WLAN oder mobile Daten prüfen." : "Konnte nicht senden. Bitte nochmal tippen."); }
 const MAXAGE = 3 * 3600 * 1000; // Wünsche verschwinden 3 Stunden nach der letzten Änderung
-const vis = () => [...items.values()].filter(i => i && K[i.k] && now() - Number(i.u) < MAXAGE);
+const vis = () => [...items.values()].filter(i => i && K[i.k] && Number(i.t) > resetT && now() - Number(i.u) < MAXAGE);
 
-async function pub(o){
-  const r = await fetch(SRV, {method:"POST", body:JSON.stringify({...o, r:role})});
-  if (!r.ok) throw new Error("HTTP " + r.status);
+// Live-Verbindung: jeder Wunsch ist ein gespeicherter Eintrag (retained) unter BASE/i/<id>
+function put(path, obj){
+  return new Promise((res, rej) => {
+    if (!client || !client.connected) return rej(new Error("offline"));
+    client.publish(BASE + "/" + path, obj == null ? "" : JSON.stringify(obj), {qos:1, retain:true}, e => e ? rej(e) : res());
+  });
 }
-const patch = (id, p) => pub({a:"st", id, s:p.s});
-const setLive = (name, o) => pub(name === "reset" ? {a:"reset"} : {a:"msg", x:o.x});
-async function send(k){ try { await pub({a:"send", k}); } catch(e) { fail(e); } }
-
-function apply(m){
-  if (!m || m.event !== "message" || got.has(m.id)) return;
-  got.add(m.id); lastId = m.id;
-  let o; try { o = JSON.parse(m.message); } catch(e) { return; }
-  const t = Number(m.time) * 1000 || now();
-  if (o.r === "chor" || o.r === "technik") act[o.r] = t;
-  if (o.a === "reset") { items = new Map(); msg = null; song = null; return; }
-  if (o.a === "song") { song = {now:String(o.now || "").slice(0,80), next:String(o.next || "").slice(0,80), t}; return; }
-  if (o.a === "msg") { msg = {x:String(o.x || "").slice(0,80), t, end:(first ? t : now()) + 15000}; if (!first && role === "chor") { try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e) {} } return; }
-  if (o.a === "st") {
-    const c = items.get(o.id); if (!c || !["gesehen","ok","nein"].includes(o.s)) return;
-    if (o.s === "gesehen") { if (c.s === "neu") c.s = "gesehen"; } else { c.s = o.s; c.u = t; c.q = ++seq; if (!first && role === "chor") { c.fin = now(); note = {k:c.k, s:o.s, end:now() + SHOW}; try { navigator.vibrate && navigator.vibrate(60); } catch(e) {} } }
+const mark = () => put("act/" + role, {t:now()}).catch(() => {});
+async function putItem(o){ receive("i/" + o.id, JSON.stringify(o)); render(); await put("i/" + o.id, o); mark(); }
+async function patch(id, p){
+  const c = items.get(id); if (!c) return;
+  if (p.s === "gesehen" && c.s !== "neu") return;
+  const {q, fin, ...base} = c;
+  await putItem({...base, s:p.s, u:p.s === "gesehen" ? c.u : now()});
+}
+async function setLive(name, o){
+  if (name === "reset") {
+    const t = now(), old = [...items.keys()];
+    receive("reset", JSON.stringify({t})); render();
+    await put("reset", {t});
+    for (const id of old) put("i/" + id, null).catch(() => {});
     return;
   }
-  if (o.a === "send" && K[o.k]) {
-    const list = vis();
-    const opp = list.find(i => i.k === OPP[o.k] && OPEN.has(i.s));
-    if (opp) { opp.s = "weg"; opp.u = t; opp.q = ++seq; }
-    const same = list.find(i => i.k === o.k && OPEN.has(i.s));
-    if (same) { same.n = (Number(same.n) || 1) + 1; same.s = "neu"; same.u = t; same.q = ++seq; }
-    else items.set(m.id, {id:m.id, k:o.k, n:1, s:"neu", t, u:t, q:++seq});
-    if (items.size > 200) { const old = [...items.keys()].slice(0, items.size - 200); for (const id of old) items.delete(id); }
+  const v = {x:o.x, t:now()}; await put("msg", v); mark();
+}
+async function send(k){
+  try {
+    const list = vis(), t = now();
+    const strip = c => { const {q, fin, ...b} = c; return b; };
+    const opp = list.find(i => i.k === OPP[k] && OPEN.has(i.s));
+    if (opp) await putItem({...strip(opp), s:"weg", u:t});
+    const same = list.find(i => i.k === k && OPEN.has(i.s));
+    if (same) await putItem({...strip(same), n:(Number(same.n) || 1) + 1, s:"neu", u:t});
+    else await putItem({id:t.toString(36) + Math.random().toString(36).slice(2,6), k, n:1, s:"neu", t, u:t});
+  } catch(e) { fail(e); }
+}
+
+function receive(path, txt){
+  let o = null; if (txt) { try { o = JSON.parse(txt); } catch(e) { return; } }
+  if (path.startsWith("i/")) {
+    const id = path.slice(2);
+    if (!o) { items.delete(id); return; }
+    if (!K[o.k] || typeof o.id !== "string") return;
+    const c = items.get(id);
+    if (c && Number(o.u) < Number(c.u)) return;
+    if (c && c.s === o.s && c.n === o.n && c.u === o.u) return;
+    const nx = {...o, id, q:++seq, fin:c && c.fin};
+    if (c && c.s !== o.s && (o.s === "ok" || o.s === "nein") && !first && role === "chor") {
+      nx.fin = now(); note = {k:o.k, s:o.s, end:now() + SHOW};
+      try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
+    }
+    items.set(id, nx); return;
   }
+  if (!o) return;
+  const t = Number(o.t) || 0;
+  if (path === "reset") { if (t > resetT) { resetT = t; if (msg && msg.t <= t) msg = null; if (song && song.t <= t) song = null; for (const [id, i] of items) if (Number(i.t) <= t) items.delete(id); } return; }
+  if (path === "msg") {
+    if (t <= resetT || (msg && msg.t === t)) return;
+    msg = {x:String(o.x || "").slice(0,80), t, end:(first ? t : now()) + 15000};
+    if (!first && role === "chor") { try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e) {} }
+    return;
+  }
+  if (path === "song") { song = t > resetT ? {now:String(o.now || "").slice(0,80), next:String(o.next || "").slice(0,80), t} : null; return; }
+  if (path === "act/chor" || path === "act/technik") { act[path.slice(4)] = t; }
 }
 
 function setRole(r){
@@ -367,31 +401,34 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#ask").hi
 document.addEventListener("visibilitychange", render);
 setInterval(() => { for (const el of document.querySelectorAll("[data-t]")) el.textContent = rel(Number(el.dataset.t)); }, 5000);
 
-async function poll(){
-  try {
-    const r = await fetch(SRV + "/json?poll=1&since=" + (lastId || "12h"));
-    const txt = await r.text();
-    for (const line of txt.split("\n")) if (line.trim()) { try { apply(JSON.parse(line)); } catch(e) {} }
-    if (first) { first = false; for (const i of vis()) seen.add(i.id + ":" + i.n); }
-    else detect();
-    render(); renderPeers();
-    return true;
-  } catch(e) { return false; }
-}
 function connect(){
-  if (es) { try { es.close(); } catch(e) {} }
-  es = new EventSource(SRV + "/sse?since=" + (lastId || "12h"));
-  es.onopen = () => { live = true; setConn("live"); };
-  es.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch(err) { return; } const before = got.size; apply(m); if (got.size !== before) { detect(); render(); renderPeers(); } };
-  es.onerror = () => { live = false; setConn("slow"); if (es.readyState === 2) setTimeout(connect, 3000); };
+  if (!window.mqtt) { setConn("off"); return; }
+  client = window.mqtt.connect(BROKER, {username:"public", password:"public", clientId:"cm-" + role + "-" + Math.random().toString(36).slice(2,10), clean:true, keepalive:30, reconnectPeriod:3000, connectTimeout:10000});
+  client.on("connect", () => {
+    live = true; setConn("live");
+    client.subscribe(BASE + "/#", {qos:1}, () => {
+      if (first) setTimeout(() => {
+        first = false; for (const i of vis()) seen.add(i.id + ":" + i.n);
+        if (role === "technik") for (const [id, i] of items) if (now() - Number(i.u) >= MAXAGE || Number(i.t) <= resetT) put("i/" + id, null).catch(() => {});
+        render(); renderPeers();
+      }, 1500);
+    });
+  });
+  client.on("message", (topic, payload) => {
+    if (!topic.startsWith(BASE + "/")) return;
+    receive(topic.slice(BASE.length + 1), payload ? payload.toString() : "");
+    if (!first) detect();
+    render(); renderPeers();
+  });
+  ["close","offline","error"].forEach(ev => client.on(ev, () => { live = false; setConn("slow"); }));
 }
-async function start(){ setConn("wait"); await poll(); connect(); }
 setRole(role);
-start();
-setInterval(() => { if (!live) poll(); renderPeers(); }, 10000);
+setConn("wait");
+connect();
+setInterval(renderPeers, 10000);
 setInterval(render, 60000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { poll(); if (!es || es.readyState === 2) connect(); } });
-window.addEventListener("online", () => { poll(); connect(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && client && !client.connected) { try { client.reconnect(); } catch(e) {} } });
+window.addEventListener("online", () => { if (client && !client.connected) { try { client.reconnect(); } catch(e) {} } });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("../sw.js", {scope:"../"}).catch(() => {});
 }
 </script>
