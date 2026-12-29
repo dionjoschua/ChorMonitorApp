@@ -295,7 +295,7 @@ function setRole(r){
 function setConn(state){
   const el = $("#conn");
   el.className = "pill " + (state === "live" ? "on" : "warn");
-  el.lastElementChild.textContent = state === "live" ? "Live" : state === "slow" ? "Verbinde neu …" : "Keine Verbindung";
+  el.lastElementChild.textContent = state === "live" ? "Live · v3" : state === "slow" ? "Verbinde neu … · v3" : state === "wait" ? "Verbinde … · v3" : "Keine Verbindung · v3";
 }
 
 function renderPeers(){
