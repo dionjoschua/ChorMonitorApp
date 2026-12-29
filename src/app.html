@@ -218,7 +218,7 @@ const SHOW = 4500; // so lange bleibt „erledigt“ beim Chor sichtbar
 function toast(t){ const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 3200); }
 function fail(e){ toast(navigator.onLine === false ? "Kein Internet. Bitte WLAN oder mobile Daten prüfen." : "Konnte nicht senden. Bitte nochmal tippen."); }
 const MAXAGE = 3 * 3600 * 1000; // Wünsche verschwinden 3 Stunden nach der letzten Änderung
-const vis = () => [...items.values()].filter(i => i && K[i.k] && Number(i.t) > resetT && now() - Number(i.u) < MAXAGE);
+const vis = () => [...items.values()].filter(i => i && K[i.k] && now() - Number(i.u) < MAXAGE);
 
 // Live-Verbindung: jeder Wunsch ist ein gespeicherter Eintrag (retained) unter BASE/i/<id>
 function put(path, obj){
@@ -238,8 +238,8 @@ async function patch(id, p){
 async function setLive(name, o){
   if (name === "reset") {
     const t = now(), old = [...items.keys()];
-    receive("reset", JSON.stringify({t})); render();
-    await put("reset", {t});
+    receive("reset", JSON.stringify({t, ids:old})); render();
+    await put("reset", {t, ids:old});
     for (const id of old) put("i/" + id, null).catch(() => {});
     return;
   }
@@ -275,9 +275,9 @@ function receive(path, txt){
   }
   if (!o) return;
   const t = Number(o.t) || 0;
-  if (path === "reset") { if (t > resetT) { resetT = t; if (msg && msg.t <= t) msg = null; if (song && song.t <= t) song = null; for (const [id, i] of items) if (Number(i.t) <= t) items.delete(id); } return; }
+  if (path === "reset") { if (t !== resetT) { resetT = t; msg = null; song = null; for (const id of (Array.isArray(o.ids) ? o.ids : [])) items.delete(String(id)); } return; }
   if (path === "msg") {
-    if (t <= resetT || (msg && msg.t === t)) return;
+    if (msg && msg.t === t) return;
     msg = {x:String(o.x || "").slice(0,80), t, end:(first ? t : now()) + 15000};
     if (!first && role === "chor") { try { navigator.vibrate && navigator.vibrate([120,60,120]); } catch(e) {} }
     return;
@@ -295,7 +295,7 @@ function setRole(r){
 function setConn(state){
   const el = $("#conn");
   el.className = "pill " + (state === "live" ? "on" : "warn");
-  el.lastElementChild.textContent = state === "live" ? "Live · v3" : state === "slow" ? "Verbinde neu … · v3" : state === "wait" ? "Verbinde … · v3" : "Keine Verbindung · v3";
+  el.lastElementChild.textContent = state === "live" ? "Live · v4" : state === "slow" ? "Verbinde neu … · v4" : state === "wait" ? "Verbinde … · v4" : "Keine Verbindung · v4";
 }
 
 function renderPeers(){
@@ -409,7 +409,7 @@ function connect(){
     client.subscribe(BASE + "/#", {qos:1}, () => {
       if (first) setTimeout(() => {
         first = false; for (const i of vis()) seen.add(i.id + ":" + i.n);
-        if (role === "technik") for (const [id, i] of items) if (now() - Number(i.u) >= MAXAGE || Number(i.t) <= resetT) put("i/" + id, null).catch(() => {});
+        if (role === "technik") for (const [id, i] of items) if (now() - Number(i.u) >= MAXAGE) put("i/" + id, null).catch(() => {});
         render(); renderPeers();
       }, 1500);
     });
